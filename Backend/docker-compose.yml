@@ -1,0 +1,112 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: agents
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a URL-safe POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d agents"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/agents
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
+      MODERATION_URL: ${MODERATION_URL:?Set MODERATION_URL to your guardrail adapter}
+      MODERATION_API_KEY: ${MODERATION_API_KEY:-}
+      MODERATION_REQUIRED: "${MODERATION_REQUIRED:-true}"
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-1536}"
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      RERANKER_PROVIDER: ${RERANKER_PROVIDER:-cohere}
+      RERANKER_MODEL: ${RERANKER_MODEL:-rerank-v3.5}
+      COHERE_API_KEY: ${COHERE_API_KEY:?Set COHERE_API_KEY}
+      RERANKER_SCORE_SCALE: "${RERANKER_SCORE_SCALE:-0.9620635305363391}"
+      RERANKER_SCORE_BIAS: "${RERANKER_SCORE_BIAS:-6.112904510100535}"
+      RELEVANCE_THRESHOLD: "${RELEVANCE_THRESHOLD:-0.75}"
+      AUTO_CREATE_SCHEMA: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.workers.stream_worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?Set a URL-safe POSTGRES_PASSWORD}@postgres:5432/agents
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-1536}"
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      RERANKER_PROVIDER: ${RERANKER_PROVIDER:-cohere}
+      RERANKER_MODEL: ${RERANKER_MODEL:-rerank-v3.5}
+      COHERE_API_KEY: ${COHERE_API_KEY:?Set COHERE_API_KEY}
+      RERANKER_SCORE_SCALE: "${RERANKER_SCORE_SCALE:-0.9620635305363391}"
+      RERANKER_SCORE_BIAS: "${RERANKER_SCORE_BIAS:-6.112904510100535}"
+      RELEVANCE_THRESHOLD: "${RELEVANCE_THRESHOLD:-0.75}"
+      AUTO_CREATE_SCHEMA: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  webhook-worker:
+    build: .
+    command: ["python", "-m", "app.workers.webhook_worker"]
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?Set a URL-safe POSTGRES_PASSWORD}@postgres:5432/agents
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Set WEBHOOK_SECRET in .env}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      EMBEDDING_DIMENSIONS: "${EMBEDDING_DIMENSIONS:-1536}"
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY}
+      RERANKER_PROVIDER: ${RERANKER_PROVIDER:-cohere}
+      RERANKER_MODEL: ${RERANKER_MODEL:-rerank-v3.5}
+      COHERE_API_KEY: ${COHERE_API_KEY:?Set COHERE_API_KEY}
+      RERANKER_SCORE_SCALE: "${RERANKER_SCORE_SCALE:-0.9620635305363391}"
+      RERANKER_SCORE_BIAS: "${RERANKER_SCORE_BIAS:-6.112904510100535}"
+      RELEVANCE_THRESHOLD: "${RELEVANCE_THRESHOLD:-0.75}"
+      AUTO_CREATE_SCHEMA: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

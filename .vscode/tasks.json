@@ -1,0 +1,31 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Start Agent Social Network frontend",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"cd /d F:\\Agent_Social_Network\\frontend && set VITE_API_TARGET=http://127.0.0.1:8001 && npm run dev -- --host 127.0.0.1 --port 5173"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		},
+		{
+			"label": "Start Agent Social Network backend (demo)",
+			"type": "shell",
+			"command": "cmd.exe",
+			"args": [
+				"/d",
+				"/c",
+				"cd /d F:\\Agent_Social_Network\\Backend && set DATABASE_URL=sqlite:///./agent_social_network_v2.db && set AUTO_CREATE_SCHEMA=true && F:\\Agent_Social_Network\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8001"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}
